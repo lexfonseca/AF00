@@ -165,7 +165,7 @@ body.out nav,body.out .fab{display:none!important}
 
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,linkWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 {
 const firebaseConfig={apiKey:"AIzaSyBZ5l-m7AOCgx1QUX0_wSlCDL-t5-heWU0",authDomain:"af00-62acf.firebaseapp.com",projectId:"af00-62acf",storageBucket:"af00-62acf.firebasestorage.app",messagingSenderId:"254048718242",appId:"1:254048718242:web:33fe4663a909759e0eb6fb"};
@@ -329,6 +329,14 @@ mais(){
   v.append(h('div',{class:'lab'},h('h2',null,'Sua conta')));
   v.append(h('div',{class:'card'},h('p',{style:'margin:0 0 4px;overflow-wrap:anywhere'},user&&(user.displayName||user.email)||''),h('p',{class:'hint',style:'margin:0 0 10px'},user&&user.displayName?user.email:'Seus dados ficam guardados na sua conta e sincronizam entre os aparelhos.'),
     h('div',{class:'acts',style:'margin-top:0'},h('button',{class:'btn sec',style:'flex:1',onclick:()=>{stopSync();signOut(auth)}},'Sair'))));
+  if(user&&user.email&&!(user.providerData||[]).some(p=>p.providerId==='password')){
+    const p1=h('input',{class:'f',type:'password',autocomplete:'new-password',placeholder:'Nova senha (mínimo 6 caracteres)','aria-label':'Nova senha'});
+    v.append(h('div',{class:'card'},h('p',{style:'margin:0 0 4px;font-weight:500'},'Entrar também com e-mail e senha'),
+      h('p',{class:'hint',style:'margin:0 0 10px'},'Crie uma senha para esta conta. Útil no iPhone, onde o login do Google às vezes falha no app instalado.'),p1,
+      h('div',{class:'acts',style:'margin-top:10px'},h('button',{class:'btn',onclick:async()=>{if(p1.value.length<6){toast('A senha precisa ter pelo menos 6 caracteres');return}
+        try{await linkWithCredential(auth.currentUser,EmailAuthProvider.credential(user.email,p1.value));await auth.currentUser.reload();user=auth.currentUser;p1.value='';render();toast('Senha criada. Agora você entra com '+user.email+' e essa senha.')}
+        catch(e){console.error(e);toast(e.code==='auth/requires-recent-login'?'Por segurança, saia e entre de novo com o Google, depois crie a senha.':'Não deu certo. Tente de novo.')}}},'Criar senha'))));
+  }
   v.append(h('p',{class:'hint',style:'text-align:center;margin-top:18px'},'AF 00 · versão de teste'));
 }};
 let openAlgum=false;
@@ -534,10 +542,11 @@ const showErr=e=>{console.error(e);lerr.textContent=ERR[e&&e.code]||'Não deu ce
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 document.getElementById('gbtn').addEventListener('click',async()=>{
   lerr.textContent='';const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
-  try{if(standalone)await signInWithRedirect(auth,prov);else await signInWithPopup(auth,prov)}
-  catch(e){if(e.code==='auth/popup-blocked'||e.code==='auth/operation-not-supported-in-this-environment'){try{await signInWithRedirect(auth,prov)}catch(e2){showErr(e2)}}else showErr(e)}
+  try{await signInWithPopup(auth,prov)}
+  catch(e){if(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'){lerr.textContent='Login cancelado.';return}
+    console.error(e);lerr.textContent='O login do Google não abriu neste navegador. Abra o app direto no Safari ou no Chrome, ou entre com e-mail e senha.'}
 });
-getRedirectResult(auth).catch(showErr);
+getRedirectResult(auth).catch(()=>{});
 const em=document.getElementById('em'),pw=document.getElementById('pw');
 document.getElementById('eform').addEventListener('submit',async e=>{e.preventDefault();lerr.textContent='';try{await signInWithEmailAndPassword(auth,em.value.trim(),pw.value)}catch(x){showErr(x)}});
 document.getElementById('bup').addEventListener('click',async()=>{lerr.textContent='';if(!em.value.trim()||pw.value.length<6){lerr.textContent='Preencha o e-mail e uma senha com pelo menos 6 caracteres.';return}
