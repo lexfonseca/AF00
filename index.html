@@ -71,6 +71,16 @@ h1,h2,h3{margin:0;font-weight:700;line-height:1.1}
 .week div{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:12px;color:var(--mute)}
 .week i{display:block;width:100%;border-radius:4px;background:var(--ok);min-height:3px}
 .week .td{color:var(--ink);font-weight:700}
+.lab h2 .cnt{font-size:14px;font-weight:400;color:var(--mute);margin-left:8px}
+.hint.warn{color:var(--q3)}
+.rgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.rt{display:flex;align-items:center;gap:10px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 12px;min-height:52px}
+.rt i{width:22px;height:22px;border-radius:50%;border:2px solid var(--mute);flex:none;display:grid;place-items:center}
+.rt.on{border-color:var(--ok)}.rt.on i{background:var(--ok);border-color:var(--ok)}
+.rt.on i::after{content:"";width:8px;height:4px;border:2px solid #fff;border-top:0;border-right:0;transform:rotate(-45deg) translate(1px,-1px)}
+.rt.on span{color:var(--mute)}
+.rrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}.rrow:last-child{border:0}
+.dots{display:flex;gap:5px;flex:none}.dots i{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--mute)}.dots i.ok{background:var(--ok);border-color:var(--ok)}.dots i.fut{opacity:.3}
 .big{font-size:28px;font-weight:700;color:var(--ok);line-height:1}
 </style>
 <main id="view"></main>
@@ -190,30 +200,38 @@ const weekStart=()=>{const d=new Date();const w=(d.getDay()+6)%7;d.setDate(d.get
 const sunday=()=>addD(weekStart(),6);
 const nid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
-let S={v:1,items:[],metas:[],dias:{}},memOnly=false,uid=null,user=null,unsubs=[];
-const loaded={itens:false,metas:false,dias:false};
-let synced={itens:new Map(),metas:new Map(),dias:new Map()};
+const EMPTY=()=>({v:1,items:[],metas:[],dias:{},rd:{},rotina:[],semanas:{}});
+let S=EMPTY(),memOnly=false,uid=null,user=null,unsubs=[];
+const loaded={itens:false,metas:false,dias:false,rotina:false,semanas:false};
+const COLS=['itens','metas','dias','rotina','semanas'];
+const newSynced=()=>Object.fromEntries(COLS.map(n=>[n,new Map()]));
+const norm=(n,d)=>n==='dias'?{v:d.v||[],r:d.r||[]}:d;
+let synced=newSynced();
 const stable=v=>{if(v===null||typeof v!=='object')return JSON.stringify(v);if(Array.isArray(v))return '['+v.map(stable).join(',')+']';return '{'+Object.keys(v).filter(k=>v[k]!==undefined).sort().map(k=>JSON.stringify(k)+':'+stable(v[k])).join(',')+'}'};
 const col=n=>collection(db,'usuarios',uid,n);
 function saveErr(e){console.error(e);toast('Não foi possível salvar. Verifique a conexão.')}
 function save(){
   if(!uid)return;
-  const want={itens:new Map(S.items.map(i=>[i.id,i])),metas:new Map(S.metas.map(m=>[m.id,m])),dias:new Map(Object.entries(S.dias).map(([d,v])=>[d,{v}]))};
-  for(const n of ['itens','metas','dias']){
+  const dk=new Set([...Object.keys(S.dias),...Object.keys(S.rd)]);
+  const want={itens:new Map(S.items.map(i=>[i.id,i])),metas:new Map(S.metas.map(m=>[m.id,m])),rotina:new Map(S.rotina.map(r=>[r.id,r])),
+    dias:new Map([...dk].map(d=>[d,{v:S.dias[d]||[],r:S.rd[d]||[]}])),semanas:new Map(Object.entries(S.semanas))};
+  for(const n of COLS){
     const w=want[n],s=synced[n];
     for(const [id,obj] of w){const str=stable(obj);if(s.get(id)!==str){s.set(id,str);setDoc(doc(col(n),id),JSON.parse(JSON.stringify(obj))).catch(saveErr)}}
     for(const id of [...s.keys()])if(!w.has(id)){s.delete(id);deleteDoc(doc(col(n),id)).catch(saveErr)}
   }
 }
 function startSync(u){
-  user=u;uid=u.uid;S={v:1,items:[],metas:[],dias:{}};synced={itens:new Map(),metas:new Map(),dias:new Map()};
+  user=u;uid=u.uid;S=EMPTY();synced=newSynced();
   for(const k in loaded)loaded[k]=false;
   const listen=(n,apply)=>unsubs.push(onSnapshot(col(n),{includeMetadataChanges:false},snap=>{
-    apply(snap.docs);synced[n]=new Map(snap.docs.map(d=>[d.id,stable(n==='dias'?{v:d.data().v||[]}:d.data())]));loaded[n]=true;render()},
+    apply(snap.docs);synced[n]=new Map(snap.docs.map(d=>[d.id,stable(norm(n,d.data()))]));loaded[n]=true;render()},
     err=>{console.error(err);loaded[n]=true;render();toast('Erro ao carregar seus dados. Tente sair e entrar de novo.')}));
   listen('itens',ds=>{S.items=merge(S.items,ds)});
   listen('metas',ds=>{S.metas=merge(S.metas,ds)});
-  listen('dias',ds=>{S.dias=Object.fromEntries(ds.map(d=>[d.id,d.data().v||[]]))});
+  listen('dias',ds=>{S.dias=Object.fromEntries(ds.map(d=>[d.id,d.data().v||[]]));S.rd=Object.fromEntries(ds.map(d=>[d.id,d.data().r||[]]))});
+  listen('rotina',ds=>{S.rotina=merge(S.rotina,ds)});
+  listen('semanas',ds=>{S.semanas=Object.fromEntries(ds.map(d=>[d.id,d.data()]))});
 }
 // Atualiza os objetos que ja existem (mesmo id) em vez de trocar a lista inteira.
 // Assim, uma janela aberta (Organizar, Tarefa, Meta) continua apontando para o objeto certo.
@@ -224,8 +242,8 @@ function merge(arr,docs){
     for(const k of Object.keys(ex))if(!(k in data)&&k!=='id')delete ex[k];
     return Object.assign(ex,data)});
 }
-function stopSync(){unsubs.forEach(f=>f());unsubs=[];uid=null;user=null;S={v:1,items:[],metas:[],dias:{}}}
-const isReady=()=>loaded.itens&&loaded.metas&&loaded.dias;
+function stopSync(){unsubs.forEach(f=>f());unsubs=[];uid=null;user=null;S=EMPTY()}
+const isReady=()=>COLS.every(n=>loaded[n]);
 
 function h(tag,a,...kids){
   const e=document.createElement(tag);
@@ -241,6 +259,16 @@ const tasks=()=>S.items.filter(i=>i.k==='tarefa');
 const qLabel=q=>{if(!q)return '';if(q.s)return 'Esta semana';const t=today();if(q.d===t)return 'Hoje';if(q.d===addD(t,1))return 'Amanhã';if(q.d<t)return 'Desde '+fmt(q.d);return fmt(q.d)};
 const vitsToday=()=>(S.dias[today()]||[]).filter(id=>byId(id));
 function nextStep(m){return S.items.filter(i=>i.meta===m.id&&!i.feito).sort((a,b)=>a.ord-b.ord)[0]}
+function nextSteps(m,n){return S.items.filter(i=>i.meta===m.id&&!i.feito).sort((a,b)=>a.ord-b.ord).slice(0,n)}
+const rotList=()=>S.rotina.slice().sort((a,b)=>(a.ord||0)-(b.ord||0));
+const weekFocus=()=>((S.semanas[weekStart()]||{}).metas||[]).map(metaOf).filter(Boolean);
+// Consistencia da rotina: feitos / possiveis. Cada item so conta a partir do dia em que foi criado.
+function rotPct(from,to){let done=0,poss=0;
+  for(const r of S.rotina){const st=r.cr?ymd(new Date(r.cr)):from;
+    for(let d=from>st?from:st;d<=to;d=addD(d,1)){poss++;if((S.rd[d]||[]).includes(r.id))done++}}
+  return poss?Math.round(100*done/poss):null}
+function doneBetween(from,to){return S.items.filter(i=>i.k==='tarefa'&&i.fe&&ymd(new Date(i.fe))>=from&&ymd(new Date(i.fe))<=to)}
+function toggleRot(id){const t=today();const cur=S.rd[t]||[];S.rd[t]=cur.includes(id)?cur.filter(x=>x!==id):[...cur,id];save();render()}
 
 let toastT=null,undoFn=null;
 function toast(msg,undo){const t=document.getElementById('toast');document.getElementById('tmsg').textContent=msg;undoFn=undo||null;document.getElementById('tundo').style.display=undo?'':'none';t.style.display='flex';clearTimeout(toastT);toastT=setTimeout(()=>{t.style.display='none';undoFn=null},4200)}
@@ -283,20 +311,71 @@ hoje(){
     h('p',{style:'margin:0 0 6px'},'Três passos para começar:'),
     h('p',{class:'hint',style:'margin:0'},'1. Anote qualquer coisa na caixa acima, como faria no WhatsApp.'),
     h('p',{class:'hint',style:'margin:0'},'2. Depois, organize: é tarefa, registro ou ideia para algum dia?'),
-    h('p',{class:'hint',style:'margin:0'},'3. Escolha as 3 vitórias do dia. Em Metas, divida um objetivo grande em etapas.')));
-  const vits=vitsToday().map(byId);
-  v.append(h('div',{class:'lab'},h('h2',null,'3 vitórias do dia'),h('button',{onclick:openPicker},vits.length?'Trocar':'Escolher')));
-  vits.forEach(i=>v.append(rowFor(i,{tm:true,noQ:true})));
-  for(let k=vits.length;k<3;k++)v.append(h('button',{class:'empty',onclick:openPicker},'+ Escolher vitória '+(k+1)));
-  if(vits.length===3&&!vits.some(i=>i.meta||quad(i)==='planejar'))v.append(h('p',{class:'hint'},'Dica: incluir uma etapa de meta faz suas metas andarem um pedaço por dia.'));
-  const also=tasks().filter(i=>!i.feito&&!i.meta&&i.q&&!i.q.s&&i.q.d<=t&&!vits.includes(i));
+    h('p',{class:'hint',style:'margin:0'},'3. Cadastre sua rotina e monte o plano do dia. Em Metas, divida um objetivo grande em etapas.')));
+  const ws=weekStart();
+  if(!S.semanas[ws]&&S.metas.length)v.append(h('div',{class:'card',style:'margin-top:12px;border-color:var(--q2)'},
+    h('h2',{style:'font-size:18px;margin-bottom:4px'},'Nova semana'),h('p',{class:'hint',style:'margin:0 0 10px'},'Escolha as metas que vão andar nesta semana. Leva 2 minutos.'),
+    h('div',{class:'acts',style:'margin-top:0'},h('button',{class:'btn',onclick:()=>{location.hash='semana'}},'Planejar agora'),
+      h('button',{class:'btn sec',onclick:()=>{S.semanas[ws]={skip:true,cr:Date.now()};save();render()}},'Agora não'))));
+  const rot=rotList(),rd=S.rd[t]||[];
+  const rdone=rot.filter(r=>rd.includes(r.id)).length;
+  v.append(h('div',{class:'lab'},h('h2',null,'Rotina',rot.length?h('small',{class:'cnt'},rdone+' de '+rot.length):null),h('button',{onclick:openRotina},rot.length?'Editar':'Criar')));
+  if(!rot.length)v.append(h('button',{class:'empty',onclick:openRotina},'+ Cadastre o que você faz todo dia (treino, leitura, hidratação...)'));
+  else{
+    v.append(h('div',{class:'rgrid'},rot.map(r=>{const on=rd.includes(r.id);return h('button',{class:'rt'+(on?' on':''),'aria-pressed':on?'true':'false',onclick:()=>toggleRot(r.id)},h('i'),h('span',null,r.t))})));
+    const pct=rotPct(ws,t);if(pct!=null)v.append(h('p',{class:'hint'},'Nesta semana: '+pct+'% da rotina cumprida.'));
+  }
+  const plan=vitsToday().map(byId);
+  v.append(h('div',{class:'lab'},h('h2',null,'Plano do dia',plan.length?h('small',{class:'cnt'},plan.filter(i=>i.feito).length+' de '+plan.length):null),h('button',{onclick:openPicker},plan.length?'Editar':'Montar')));
+  plan.forEach(i=>v.append(rowFor(i,{tm:true,noQ:true})));
+  if(!plan.length)v.append(h('button',{class:'empty',onclick:openPicker},'+ Montar o plano de hoje'));
+  else v.append(h('button',{class:'link',onclick:openPicker},'+ Adicionar ao plano'));
+  const openN=plan.filter(i=>!i.feito).length;
+  if(openN>=6)v.append(h('p',{class:'hint warn'},'Dia cheio: '+openN+' tarefas em aberto. Se precisar, use "Amanhã" para aliviar.'));
+  else if(plan.length>=3&&!plan.some(i=>i.meta||quad(i)==='planejar'))v.append(h('p',{class:'hint'},'Dica: incluir uma etapa de meta faz suas metas andarem um pedaço por dia.'));
+  const also=tasks().filter(i=>!i.feito&&!i.meta&&i.q&&!i.q.s&&i.q.d<=t&&!plan.includes(i));
   if(also.length){v.append(h('div',{class:'lab'},h('h2',null,'Também para hoje')));also.forEach(i=>v.append(rowFor(i,{tm:true})))}
-  const ws=weekStart();const done=S.items.filter(i=>i.fe&&ymd(new Date(i.fe))>=ws&&i.k==='tarefa');
+  const done=doneBetween(ws,t);
   const counts=[0,1,2,3,4,5,6].map(n=>done.filter(i=>ymd(new Date(i.fe))===addD(ws,n)).length);const mx=Math.max(1,...counts);
-  v.append(h('div',{class:'lab'},h('h2',null,'Sua semana')));
+  v.append(h('div',{class:'lab'},h('h2',null,'Sua semana'),h('button',{onclick:()=>{location.hash='semana'}},'Minha semana ›')));
   v.append(h('div',{class:'card'},h('div',{style:'display:flex;align-items:baseline;gap:8px'},h('span',{class:'big'},done.length),h('span',null,done.length===1?'concluída nesta semana':'concluídas nesta semana')),
     h('div',{class:'week'},counts.map((c,n)=>{const d=addD(ws,n);return h('div',{class:d===t?'td':null},h('i',{style:'height:'+Math.round(4+38*c/mx)+'px;opacity:'+(c?1:.25)}),DOW[parse(d).getDay()])}))));
-  v.append(h('button',{class:'btn sec',style:'width:100%;margin-top:4px',onclick:openClose},'Fechar o dia'));
+},
+semana(){
+  const v=document.getElementById('view');const t=today(),ws=weekStart(),we=addD(ws,6),pws=addD(ws,-7),pwe=addD(ws,-1);
+  const wk=S.semanas[ws]||{};
+  const setWk=o=>{const c=Object.assign({},S.semanas[ws]||{},o,{cr:(S.semanas[ws]||{}).cr||Date.now()});delete c.skip;S.semanas[ws]=c;save();render()};
+  v.append(h('a',{href:'#hoje',class:'link',style:'display:inline-flex;align-items:center;text-decoration:none'},'‹ Hoje'));
+  v.append(h('p',{class:'hint',style:'margin:2px 2px 12px'},'Semana de '+fmt(ws)+' a '+fmt(we)+'. Uma revisão rápida: o que andou, o que vai andar.'));
+  const pp=rotPct(pws,pwe),cp=rotPct(ws,t);
+  const stat=(title,n,pct)=>h('div',{class:'card',style:'margin:0'},h('p',{class:'hint',style:'margin:0 0 4px'},title),h('span',{class:'big'},n),h('span',null,n===1?' concluída':' concluídas'),pct!=null?h('p',{class:'hint',style:'margin:4px 0 0'},pct+'% da rotina'):null);
+  v.append(h('div',{class:'grid2',style:'margin-bottom:12px'},stat('Semana passada',doneBetween(pws,pwe).length,pp),stat('Esta semana até hoje',doneBetween(ws,t).length,cp)));
+  const rot=rotList();
+  if(rot.length){
+    v.append(h('div',{class:'lab'},h('h2',null,'Rotina na semana')));
+    v.append(h('div',{class:'card'},rot.map(r=>h('div',{class:'rrow'},h('span',null,r.t),h('span',{class:'dots','aria-label':'Dias cumpridos'},
+      [0,1,2,3,4,5,6].map(n=>{const d=addD(ws,n);const ok=(S.rd[d]||[]).includes(r.id);const st=r.cr?ymd(new Date(r.cr)):'';return h('i',{class:ok?'ok':(d>t||d<st)?'fut':null,title:DOW[parse(d).getDay()]})}))))));
+  }
+  v.append(h('div',{class:'lab'},h('h2',null,'Metas da semana')));
+  const active=S.metas.filter(m=>nextStep(m)||!S.items.some(i=>i.meta===m.id));
+  const sel=wk.metas||[];
+  if(!active.length)v.append(h('p',{class:'hint'},'Crie metas na aba Metas para escolher aqui.'));
+  else{v.append(h('p',{class:'hint',style:'margin:-4px 2px 8px'},'Toque nas metas em que você vai avançar. As próximas etapas delas aparecem primeiro no Plano do dia.'));
+    active.forEach(m=>{const on=sel.includes(m.id);const nx=nextStep(m);
+      v.append(h('button',{class:'pick'+(on?' on':''),onclick:()=>setWk({metas:on?sel.filter(x=>x!==m.id):[...sel,m.id]})},h('span',{class:'n'},on?'✓':''),
+        h('span',{style:'flex:1'},h('span',{style:'display:block;font-weight:500'},m.t),h('span',{style:'font-size:14px;color:var(--mute)'},nx?'Próxima: '+nx.t:'Sem etapas ainda'))))})}
+  const late=tasks().filter(i=>!i.feito&&!i.meta&&i.q&&((!i.q.s&&i.q.d<t)||(i.q.s&&i.q.d<ws)));
+  if(late.length){
+    v.append(h('div',{class:'lab'},h('h2',null,'Ficou para trás')));
+    v.append(h('p',{class:'hint',style:'margin:-4px 2px 8px'},'Sem culpa: decida para onde cada uma vai.'));
+    late.forEach(i=>v.append(h('div',{class:'row'},h('button',{class:'tx',style:'padding-left:10px',onclick:()=>openTask(i)},h('span',null,i.t),h('div',{class:'meta'},h('span',null,qLabel(i.q)))),
+      h('button',{class:'mini',onclick:()=>{i.q={d:sunday(),s:true};save();render()}},'Esta semana'),
+      h('button',{class:'mini',onclick:()=>{i.q=null;save();render()}},'Sem data'))));
+  }
+  v.append(h('div',{class:'lab'},h('h2',null,'Anotação da semana')));
+  const ta=h('textarea',{class:'f',placeholder:'O que funcionou? O que muda na próxima semana? (opcional)','aria-label':'Anotação da semana'});
+  v.append(h('div',{class:'card'},ta,h('div',{class:'acts',style:'margin-top:10px'},h('button',{class:'btn sec',onclick:()=>{if(addReg(ta.value)){ta.value='';toast('Salvo no Registro diário')}}},'Salvar no Registro'))));
+  v.append(h('button',{class:'btn',style:'width:100%;margin-top:4px',onclick:()=>{setWk({ok:true});location.hash='hoje';toast('Semana planejada')}},'Pronto'));
 },
 tarefas(){
   const v=document.getElementById('view');const all=tasks().filter(i=>!i.feito&&!i.meta);
@@ -312,7 +391,7 @@ tarefas(){
 },
 metas(){
   const v=document.getElementById('view');
-  v.append(h('p',{class:'hint',style:'margin:0 2px 12px'},'Metas grandes, divididas em etapas que cabem num dia. A próxima etapa aparece como sugestão nas suas vitórias.'));
+  v.append(h('p',{class:'hint',style:'margin:0 2px 12px'},'Metas grandes, divididas em etapas que cabem num dia. A próxima etapa aparece como sugestão no seu Plano do dia.'));
   S.metas.forEach(m=>{const et=S.items.filter(i=>i.meta===m.id);const d=et.filter(i=>i.feito).length;const nx=nextStep(m);
     v.append(h('div',{class:'card'},h('button',{class:'mc',onclick:()=>openMeta(m)},h('h3',null,m.t),h('div',{class:'bar'},h('i',{style:'width:'+(et.length?Math.round(100*d/et.length):0)+'%'})),
       h('div',{style:'font-size:14px;color:var(--mute)'},d+' de '+et.length+' etapas'),h('div',{style:'font-size:15px;margin-top:4px'},nx?'Próxima: '+nx.t:(et.length?'Meta concluída':'Adicione a primeira etapa')))))});
@@ -445,6 +524,7 @@ function openTask(i){
         if(isNew)S.items.push(Object.assign({id:nid(),k:'tarefa',ord:0,feito:false,cr:Date.now(),fe:null},o));else Object.assign(i,o);
         save();closeSheet();toast(isNew?'Tarefa criada':'Salvo')}},'Salvar'),
       !isNew?h('button',{class:'btn sec',onclick:()=>{closeSheet();complete(i,!i.feito)}},i.feito?'Reabrir':'Concluir'):null),
+      !isNew&&!i.feito?(()=>{const t=today(),inP=(S.dias[t]||[]).includes(i.id);return h('button',{class:'link',style:'margin-top:8px;display:block',onclick:()=>{S.dias[t]=inP?(S.dias[t]||[]).filter(x=>x!==i.id):[...(S.dias[t]||[]),i.id];save();closeSheet();toast(inP?'Tirada do plano de hoje':'Adicionada ao plano de hoje')}},inP?'Tirar do plano de hoje':'+ Pôr no plano de hoje')})():null,
       !isNew?h('button',{class:'link',style:'margin-top:8px;color:var(--mute)',onclick:e=>{if(!delArm){delArm=true;e.currentTarget.textContent='Toque de novo para excluir';return}
         const idx=S.items.indexOf(i);S.items.splice(idx,1);save();closeSheet();toast('Excluída',()=>S.items.splice(idx,0,i))}},'Excluir tarefa'):null);
     openSheet(isNew?'Nova tarefa':'Tarefa',...body);
@@ -457,36 +537,45 @@ function openPicker(){
   const draw=()=>{
     const used=new Set();const groups=[];
     const add=(title,list)=>{const l=list.filter(i=>i&&!i.feito&&!used.has(i.id));l.forEach(i=>used.add(i.id));if(l.length)groups.push([title,l])};
-    add('Já escolhidas',sel.map(byId));
-    add('Próxima etapa das metas',S.metas.map(nextStep));
+    add('No plano',sel.map(byId));
+    const focus=weekFocus();
+    add('Das metas da semana',focus.flatMap(m=>nextSteps(m,2)));
+    add(focus.length?'Próxima etapa das outras metas':'Próxima etapa das metas',S.metas.filter(m=>!focus.includes(m)).map(nextStep));
     const open=tasks().filter(i=>!i.meta&&!i.feito);
     add('Para hoje ou atrasadas',open.filter(i=>i.q&&!i.q.s&&i.q.d<=t));
     add('Agora e com estrela',open.filter(i=>quad(i)==='agora'||i.star));
+    add('Para esta semana',open.filter(i=>i.q&&i.q.s));
     add('Planejar',open.filter(i=>quad(i)==='planejar'));
     add('Outras',open.filter(i=>quad(i)!=='algum'));
-    const body=[h('p',{class:'hint',style:'margin:0 2px 6px'},sel.length+' de 3 escolhidas. Toque para marcar ou desmarcar.')];
+    const body=[h('p',{class:'hint',style:'margin:0 2px 6px'},sel.length?sel.length+(sel.length>1?' escolhidas. ':' escolhida. ')+'Toque para marcar ou desmarcar.':'Toque nas tarefas que você vai fazer hoje. Quantas fizerem sentido.')];
+    if(sel.length>=6)body.push(h('p',{class:'hint warn',style:'margin:0 2px 6px'},'Dia cheio. Planejar demais é o erro mais comum: tudo bem se for um dia leve.'));
     groups.forEach(([title,l])=>{body.push(h('p',{class:'sub'},title));l.forEach(i=>{const p=sel.indexOf(i.id);const m=i.meta&&metaOf(i.meta);
-      body.push(h('button',{class:'pick'+(p>=0?' on':''),onclick:()=>{if(p>=0)sel.splice(p,1);else if(sel.length<3)sel.push(i.id);else{toast('Já são 3. Desmarque uma antes.');return}draw()}},
+      body.push(h('button',{class:'pick'+(p>=0?' on':''),onclick:()=>{if(p>=0)sel.splice(p,1);else sel.push(i.id);draw()}},
         h('span',{class:'n'},p>=0?p+1:''),h('span',{style:'flex:1'},i.t,m?h('span',{class:'tag meta',style:'margin-left:6px'},m.t):null)))})});
     if(!groups.length)body.push(h('p',{class:'hint'},'Nenhuma tarefa aberta. Anote algo primeiro.'));
     body.push(h('div',{class:'acts'},h('button',{class:'btn',onclick:()=>{S.dias[t]=sel.slice();save();closeSheet()}},'Pronto')));
-    openSheet('Vitórias de hoje',...body);
+    openSheet('Plano de hoje',...body);
   };
   draw();
 }
 
-function openClose(){
-  const t=today();const vits=vitsToday().map(byId);
-  const doneToday=S.items.filter(i=>i.fe&&ymd(new Date(i.fe))===t&&i.k==='tarefa');
-  const pend=vits.filter(i=>!i.feito);
-  const ta=h('textarea',{class:'f',placeholder:'O que funcionou hoje? O que aprendi? O que levo para amanhã?','aria-label':'Registro do dia'});
-  const body=[h('div',{class:'card'},h('span',{class:'big'},doneToday.length),' ',doneToday.length===1?'tarefa concluída hoje':'tarefas concluídas hoje')];
-  if(pend.length){body.push(h('p',{class:'sub'},'Vitórias que ficaram em aberto'));pend.forEach(i=>body.push(h('div',{class:'row'},h('span',{class:'tx',style:'padding-left:10px'},h('span',null,i.t)),
-    h('button',{class:'mini',onclick:e=>{tomorrow(i);e.currentTarget.parentElement.remove()}},'Amanhã'),
-    h('button',{class:'mini',onclick:e=>{S.dias[t]=(S.dias[t]||[]).filter(x=>x!==i.id);save();e.currentTarget.parentElement.remove()}},'Soltar'))));
-    body.push(h('p',{class:'hint'},'Soltar devolve a tarefa à lista, sem data. Nada aqui é falha: o plano dobra, não quebra.'))}
-  body.push(h('p',{class:'sub'},'Registro do dia (opcional)'),ta,h('div',{class:'acts'},h('button',{class:'btn',onclick:()=>{const ok=addReg(ta.value);closeSheet();toast(ok?'Dia fechado e registro salvo':'Dia fechado. Bom descanso.')}},'Fechar o dia')));
-  openSheet('Fechar o dia',...body);
+function openRotina(){
+  const draw=()=>{
+    const rot=rotList();
+    const body=[h('p',{class:'hint',style:'margin:0 2px 10px'},'O que você faz todo dia. Os itens desmarcam sozinhos a cada novo dia, e falhar um dia não zera nada.')];
+    rot.forEach((r,k)=>{const inp=h('input',{class:'f',value:r.t,'aria-label':'Item da rotina'});
+      inp.addEventListener('change',()=>{const v=inp.value.trim();if(v&&v!==r.t){r.t=v;save()}else inp.value=r.t});
+      body.push(h('div',{class:'cap',style:'margin-bottom:8px;align-items:center'},inp,
+        k>0?h('button',{class:'mini','aria-label':'Subir',onclick:()=>{rot.splice(k,1);rot.splice(k-1,0,r);rot.forEach((x,j)=>x.ord=j);save();draw()}},'↑'):null,
+        h('button',{class:'mini','aria-label':'Remover',onclick:()=>{const idx=S.rotina.indexOf(r);S.rotina.splice(idx,1);save();draw();toast('Item removido',()=>S.rotina.splice(idx,0,r))}},'×')));
+    });
+    const ni=h('input',{class:'f',placeholder:rot.length?'Novo item':'Ex.: Treino, Leitura, Beber 3 L de água','aria-label':'Novo item da rotina'});
+    body.push(h('form',{class:'cap',style:'margin-top:4px',onsubmit:e=>{e.preventDefault();const v=ni.value.trim();if(!v)return;
+      S.rotina.push({id:nid(),t:v,ord:rot.length,cr:Date.now()});save();draw();setTimeout(()=>sh.querySelector('input[aria-label="Novo item da rotina"]')?.focus(),0)}},ni,h('button',{class:'btn'},'Adicionar')));
+    body.push(h('div',{class:'acts'},h('button',{class:'btn sec',onclick:closeSheet},'Pronto')));
+    openSheet('Minha rotina',...body);
+  };
+  draw();
 }
 
 function openMeta(m){
@@ -525,13 +614,13 @@ const NAV=[['hoje','Hoje','<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20
 ['metas','Metas','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],
 ['registro','Registro','<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M6 3v18M10 8h5M10 12h5"/>'],
 ['mais','Mais','<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>']];
-const TITLES={hoje:'Hoje',tarefas:'Tarefas',metas:'Metas',registro:'Registro diário',mais:'Mais'};
+const TITLES={semana:'Minha semana',hoje:'Hoje',tarefas:'Tarefas',metas:'Metas',registro:'Registro diário',mais:'Mais'};
 let cur='hoje';
 function render(){
   const hv=location.hash.slice(1);cur=views[hv]?hv:'hoje';
   const d=new Date();document.getElementById('hdate').textContent=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()]+', '+d.getDate()+' de '+MES[d.getMonth()];
   document.getElementById('htitle').textContent=TITLES[cur];
-  document.getElementById('nav').innerHTML=NAV.map(([k,l,ic])=>'<a href="#'+k+'"'+(k===cur?' class="on" aria-current="page"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>'+l+'</a>').join('');
+  document.getElementById('nav').innerHTML=NAV.map(([k,l,ic])=>'<a href="#'+k+'"'+(k===cur||(cur==='semana'&&k==='hoje')?' class="on" aria-current="page"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>'+l+'</a>').join('');
   document.getElementById('fab').style.display=cur==='tarefas'?'block':'none';
   const v=document.getElementById('view');
   if(!uid){v.replaceChildren(h('p',{class:'loading'},'Abrindo...'));return}
