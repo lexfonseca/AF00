@@ -180,12 +180,14 @@ nav a.on{background:var(--soft)}
 .ov{justify-content:flex-end;align-items:stretch;background:rgba(0,0,0,.25)}
 .sheet{max-width:480px;max-height:none;height:100%;border-radius:0;border-left:1px solid var(--line)}
 }
+.inapp{display:flex;flex-direction:column;gap:8px;text-align:left;background:#fff6e5;border:1px solid #f0c36d;color:#5a3d00;border-radius:12px;padding:12px 14px;margin:0 0 14px;font-size:15px;line-height:1.4}.inapp[hidden]{display:none}.inapp b{font-size:16px}
 </style>
 <section id="login" aria-label="Entrar">
 <div class="lg">
 <div class="logo" aria-hidden="true"><span>AF<small>00</small></span></div>
 <h1>Seu dia, organizado</h1>
-<p>Anote como no WhatsApp, organize quando der e escolha as 3 vitórias do dia. Entre para sincronizar no celular e no computador.</p>
+<p>Anote como no WhatsApp, organize quando der e monte o plano do dia. Entre para sincronizar no celular e no computador.</p>
+<div class="inapp" id="inapp" hidden><b>Abra no navegador para entrar com o Google</b><span id="inappTxt"></span><button class="btn sec" id="bcopy" type="button">Copiar o link</button></div>
 <button class="gbtn" id="gbtn" type="button"><svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>Entrar com Google</button>
 <div class="or">ou com e-mail</div>
 <form id="eform">
@@ -203,7 +205,8 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,onAuthStateChanged,GoogleAuthProvider,signInWithPopup,signInWithRedirect,getRedirectResult,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,linkWithCredential,EmailAuthProvider} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,collection,doc,setDoc,deleteDoc,onSnapshot,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 {
-const firebaseConfig={apiKey:"AIzaSyBZ5l-m7AOCgx1QUX0_wSlCDL-t5-heWU0",authDomain:"af00-62acf.firebaseapp.com",projectId:"af00-62acf",storageBucket:"af00-62acf.firebasestorage.app",messagingSenderId:"254048718242",appId:"1:254048718242:web:33fe4663a909759e0eb6fb"};
+const OWN=/(^|\.)af00-62acf\.(web\.app|firebaseapp\.com)$/.test(location.hostname);
+const firebaseConfig={apiKey:"AIzaSyBZ5l-m7AOCgx1QUX0_wSlCDL-t5-heWU0",authDomain:OWN?location.hostname:"af00-62acf.firebaseapp.com",projectId:"af00-62acf",storageBucket:"af00-62acf.firebasestorage.app",messagingSenderId:"254048718242",appId:"1:254048718242:web:33fe4663a909759e0eb6fb"};
 const fbApp=initializeApp(firebaseConfig);
 const auth=getAuth(fbApp);
 let db;
@@ -779,13 +782,22 @@ const lerr=document.getElementById('lerr');
 const ERR={'auth/invalid-email':'E-mail inválido.','auth/missing-password':'Digite a senha.','auth/weak-password':'A senha precisa ter pelo menos 6 caracteres.','auth/email-already-in-use':'Este e-mail já tem conta. Toque em Entrar.','auth/invalid-credential':'E-mail ou senha incorretos.','auth/wrong-password':'E-mail ou senha incorretos.','auth/user-not-found':'Não existe conta com este e-mail. Toque em Criar conta.','auth/too-many-requests':'Muitas tentativas. Espere um pouco e tente de novo.','auth/network-request-failed':'Sem conexão com a internet.','auth/popup-closed-by-user':'Login cancelado.','auth/unauthorized-domain':'Este endereço ainda não foi autorizado no Firebase.'};
 const showErr=e=>{console.error(e);lerr.textContent=ERR[e&&e.code]||'Não deu certo. Tente de novo ou use e-mail e senha.'};
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const UA=navigator.userAgent,IOS=/iPhone|iPad|iPod/.test(UA)||(/Macintosh/.test(UA)&&navigator.maxTouchPoints>1);
+const IN_APP=!standalone&&(/WhatsApp|Instagram|FBAN|FBAV|FB_IAB|Line\/|TikTok|musical_ly|Snapchat|LinkedInApp|Twitter/i.test(UA)||/; wv\)/.test(UA)||(IOS&&!/Safari\//.test(UA)));
+if(IN_APP){const box=document.getElementById('inapp');box.hidden=false;
+  document.getElementById('inappTxt').textContent=IOS?'Você abriu o AF 00 dentro de outro app (WhatsApp, Instagram...). O Google não permite entrar por aqui. Toque em ⋯ ou no ícone de compartilhar e escolha "Abrir no Safari". Ou entre com e-mail e senha logo abaixo.':'Você abriu o AF 00 dentro de outro app (WhatsApp, Instagram...). O Google não permite entrar por aqui. Toque em ⋮ no canto e escolha "Abrir no Chrome" (ou "Abrir no navegador"). Ou entre com e-mail e senha logo abaixo.';
+  document.getElementById('bcopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(location.href.split('#')[0]);document.getElementById('bcopy').textContent='Link copiado. Cole no navegador.'}catch(e){document.getElementById('bcopy').textContent=location.href.split('#')[0]}})}
 document.getElementById('gbtn').addEventListener('click',async()=>{
-  lerr.textContent='';const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
+  lerr.textContent='';
+  if(IN_APP){lerr.textContent='Abra o AF 00 no Safari ou no Chrome para entrar com o Google (veja o aviso acima), ou entre com e-mail e senha.';return}
+  const prov=new GoogleAuthProvider();prov.setCustomParameters({prompt:'select_account'});
+  if(OWN&&standalone){try{await signInWithRedirect(auth,prov)}catch(e){showErr(e)}return}
   try{await signInWithPopup(auth,prov)}
   catch(e){if(e.code==='auth/popup-closed-by-user'||e.code==='auth/cancelled-popup-request'){lerr.textContent='Login cancelado.';return}
+    if(OWN&&e.code==='auth/popup-blocked'){try{await signInWithRedirect(auth,prov)}catch(x){showErr(x)}return}
     console.error(e);lerr.textContent='O login do Google não abriu neste navegador. Abra o app direto no Safari ou no Chrome, ou entre com e-mail e senha.'}
 });
-getRedirectResult(auth).catch(()=>{});
+getRedirectResult(auth).catch(e=>{if(e&&e.code!=='auth/no-auth-event')showErr(e)});
 const em=document.getElementById('em'),pw=document.getElementById('pw');
 document.getElementById('eform').addEventListener('submit',async e=>{e.preventDefault();lerr.textContent='';try{await signInWithEmailAndPassword(auth,em.value.trim(),pw.value)}catch(x){showErr(x)}});
 document.getElementById('bup').addEventListener('click',async()=>{lerr.textContent='';if(!em.value.trim()||pw.value.length<6){lerr.textContent='Preencha o e-mail e uma senha com pelo menos 6 caracteres.';return}
