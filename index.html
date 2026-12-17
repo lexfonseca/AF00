@@ -174,7 +174,6 @@ nav div{flex-direction:column;gap:4px}
 nav a{flex:none;flex-direction:row;gap:12px;font-size:16px;padding:10px 12px;border-radius:10px;min-height:46px;align-items:center}
 nav a.on{background:var(--soft)}
 .wrap{max-width:1100px;padding-left:32px;padding-right:32px;padding-bottom:48px}
-#view:not([data-v=tarefas]){max-width:760px}
 .top>span{display:none}
 .fab{right:32px;bottom:32px}
 .toast{bottom:28px;left:calc(50% + 116px)}
@@ -368,7 +367,6 @@ hoje(){
   v.append(h('div',{class:'lab'},h('h2',null,'Sua semana'),h('button',{onclick:()=>{location.hash='semana'}},'Minha semana ›')));
   v.append(h('div',{class:'card'},h('div',{style:'display:flex;align-items:baseline;gap:8px'},h('span',{class:'big'},done.length),h('span',null,done.length===1?'concluída nesta semana':'concluídas nesta semana')),
     h('div',{class:'week'},counts.map((c,n)=>{const d=addD(ws,n);return h('div',{class:d===t?'td':null},h('i',{style:'height:'+Math.round(4+38*c/mx)+'px;opacity:'+(c?1:.25)}),DOW[parse(d).getDay()])}))));
-  v.append(h('a',{href:'#registro',class:'inbox',style:'text-decoration:none;color:inherit'},h('span',null,'Registro diário'),h('span',{style:'color:var(--mute)'},'Escrever ›')));
 },
 semana(){
   const v=document.getElementById('view');const t=today(),ws=weekStart(),we=addD(ws,6),pws=addD(ws,-7),pwe=addD(ws,-1);
@@ -479,7 +477,6 @@ listas(){
 },
 registro(){
   const v=document.getElementById('view');
-  v.append(h('a',{href:'#hoje',class:'link',style:'display:inline-flex;align-items:center;text-decoration:none'},'‹ Hoje'));
   const ta=h('textarea',{class:'f',placeholder:'O que funcionou hoje? O que aprendi? O que levo para amanhã?','aria-label':'Novo registro'});
   v.append(h('div',{class:'card'},ta,h('div',{class:'acts',style:'margin-top:10px'},h('button',{class:'btn',onclick:()=>{if(addReg(ta.value)){ta.value='';render();toast('Registro salvo')}}},'Salvar registro'))));
   const regs=S.items.filter(i=>i.k==='registro').sort((a,b)=>(b.dia||'').localeCompare(a.dia||'')||b.cr-a.cr);
@@ -489,7 +486,6 @@ registro(){
 },
 mais(){
   const v=document.getElementById('view');
-  v.append(h('a',{href:'#registro',class:'inbox',style:'text-decoration:none;color:inherit;margin-top:0'},h('span',null,'Registro diário'),h('span',{style:'color:var(--mute)'},'Abrir ›')));
   const dn=S.items.filter(i=>i.k==='tarefa'&&i.feito).sort((a,b)=>b.fe-a.fe).slice(0,40);
   v.append(h('div',{class:'lab'},h('h2',null,'Concluídas')));
   if(!dn.length)v.append(h('p',{class:'hint'},'O que você concluir aparece aqui.'));
@@ -754,6 +750,7 @@ const NAV=[['hoje','Hoje','<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20
 ['tarefas','Tarefas','<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>'],
 ['metas','Metas','<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>'],
 ['listas','Listas','<path d="M5 8h14l-1.2 12H6.2z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>'],
+['registro','Registro','<path d="M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6z"/><path d="M6 3v18M10 8h5M10 12h5"/>'],
 ['mais','Mais','<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>']];
 const TITLES={listas:'Listas',semana:'Minha semana',hoje:'Hoje',tarefas:'Tarefas',metas:'Metas',registro:'Registro diário',mais:'Mais'};
 let cur='hoje';
@@ -761,7 +758,7 @@ function render(){
   const hv=location.hash.slice(1);cur=views[hv]?hv:'hoje';
   const d=new Date();document.getElementById('hdate').textContent=['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'][d.getDay()]+', '+d.getDate()+' de '+MES[d.getMonth()];
   document.getElementById('htitle').textContent=TITLES[cur];
-  document.getElementById('nav').innerHTML=NAV.map(([k,l,ic])=>'<a href="#'+k+'"'+(k===cur||((cur==='semana'||cur==='registro')&&k==='hoje')?' class="on" aria-current="page"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>'+l+'</a>').join('');
+  document.getElementById('nav').innerHTML=NAV.map(([k,l,ic])=>'<a href="#'+k+'"'+(k===cur||(cur==='semana'&&k==='hoje')?' class="on" aria-current="page"':'')+'><svg viewBox="0 0 24 24" aria-hidden="true">'+ic+'</svg>'+l+'</a>').join('');
   document.getElementById('fab').style.display=cur==='tarefas'?'block':'none';
   const v=document.getElementById('view');
   if(!uid){v.replaceChildren(h('p',{class:'loading'},'Abrindo...'));return}
